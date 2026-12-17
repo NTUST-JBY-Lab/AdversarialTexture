@@ -14,7 +14,10 @@ import pickle
 sys.path.insert(1, '..')
 from config import *
 
-Render = cdll.LoadLibrary('./CudaRender/libRender.so')
+if sys.platform == 'win32':
+  Render = cdll.LoadLibrary('./CudaRender/libRender.dll')
+else:
+  Render = cdll.LoadLibrary('./CudaRender/libRender.so')
 def SetMesh(V, F):
   handle = Render.SetMesh(c_void_p(V.ctypes.data), c_void_p(F.ctypes.data), V.shape[0], F.shape[0])
   return handle

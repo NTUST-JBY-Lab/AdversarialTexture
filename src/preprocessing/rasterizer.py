@@ -1,9 +1,13 @@
 from ctypes import *
 import numpy as np
 import os
+import sys
 libpath = os.path.dirname(os.path.abspath(__file__))
 
-Rasterizer = cdll.LoadLibrary(libpath + '/Rasterizer/libRasterizer.so')
+if sys.platform == 'win32':
+	Rasterizer = cdll.LoadLibrary(libpath + '/Rasterizer/libRasterizer.dll')
+else:
+	Rasterizer = cdll.LoadLibrary(libpath + '/Rasterizer/libRasterizer.so')
 
 def RasterizeTexture(VT, FT, height, width):
 	color = np.zeros((height,width,3), dtype='float32')

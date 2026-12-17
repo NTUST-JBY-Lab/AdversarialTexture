@@ -2,9 +2,12 @@
 __pycache__/
 *.py[cod]
 *$py.class
+vcpkg_installed/
+*.zip
 
 # C extensions
 *.so
+*.dll
 
 # Distribution / packaging
 .Python

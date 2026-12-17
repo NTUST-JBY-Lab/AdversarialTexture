@@ -1,0 +1,8 @@
+{
+  "name": "rasterizer",
+  "version": "1.0",
+  "dependencies": [
+    "opencv",
+    "glm"
+  ]
+}

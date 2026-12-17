@@ -1,0 +1,5 @@
+{
+    "cmake.sourceDirectory": "E:/_JBY_Document/GitHub/AdversarialTexture/src/preprocessing/Rasterizer",
+    "python-envs.defaultEnvManager": "ms-python.python:conda",
+    "python-envs.defaultPackageManager": "ms-python.python:conda"
+}

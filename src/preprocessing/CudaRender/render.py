@@ -1,6 +1,10 @@
 from ctypes import *
 import numpy as np
-Render = cdll.LoadLibrary('./libRender.so')
+import sys
+if sys.platform == 'win32':
+  Render = cdll.LoadLibrary('./CudaRender/libRender.dll')
+else:
+  Render = cdll.LoadLibrary('./CudaRender/libRender.so')
 
 
 def setup(info):

@@ -1,6 +1,11 @@
 from ctypes import *
 import numpy as np
-Sens = cdll.LoadLibrary('./Rasterizer/libSens.so')
+import sys
+
+if sys.platform == 'win32':
+	Sens = cdll.LoadLibrary('./Rasterizer/libSens.dll')
+else:
+	Sens = cdll.LoadLibrary('./Rasterizer/libSens.so')
 
 def LoadSens(filename):
 	print(filename)

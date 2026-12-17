@@ -13,6 +13,15 @@ cd ../Rasterizer
 sh compile.sh
 ```
 
+If on Windows, use the following command instead:
+```
+set CMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake
+cd CudaRender
+compile.bat
+cd ../Rasterizer
+compile.bat
+```
+
 ### Render every scan
 If you have multiple GPUs or large GPU memory, consider run the following in parallel.
 ```
