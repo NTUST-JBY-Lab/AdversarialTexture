@@ -1,3 +1,6 @@
+"""
+This script generates a shell script to run optim.py on all subfolders in the input folder.
+"""
 import os
 import sys
 sys.path.insert(1, '..')

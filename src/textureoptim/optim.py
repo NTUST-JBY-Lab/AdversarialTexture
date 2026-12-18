@@ -19,8 +19,8 @@ from dataset import *
 from model import *
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--input_dir", type=str)
-parser.add_argument("--output_dir", type=str)
+parser.add_argument("--input_dir", type=str, required=True)
+parser.add_argument("--output_dir", type=str, required=True)
 parser.add_argument("--gan_weight", default=1.0, type=float)
 parser.add_argument("--l1_weight", default=10.0, type=float)
 parser.add_argument("--lr_G", type=float, default=1e-3)
@@ -30,12 +30,13 @@ parser.add_argument("--initialized", type=int, default=1, help="")
 
 a = parser.parse_args()
 
-filename = a.input_dir.split('/')[-1]
+filename = os.path.basename(os.path.normpath(a.input_dir))
+print("Output Filename: %s"%(filename))
 initial_file = a.input_dir + '/texture.png'
 dataset = create_dataset(a.input_dir, initial_file, Cache=False)
 
 if not os.path.exists(a.output_dir):
-    os.mkdir(a.output_dir)
+    os.makedirs(a.output_dir)
 
 if a.initialized == 1:
     model = create_model(dataset,a.lr_D,a.lr_G,a.beta1,initial_file)

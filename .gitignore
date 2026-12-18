@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 vcpkg_installed/
 *.zip
+data/*
 
 # C extensions
 *.so

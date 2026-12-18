@@ -2,6 +2,17 @@
 #include <iostream>
 
 extern "C"{
+/**
+ * Project 3D points to 2D image plane and paint the corresponding colors.
+ * 
+ * @param[in] points: 3D points in world coordinate, shape (N, 3), float32
+ * @param[in] normals: 3D normals in world coordinate, shape (N, 3), float32
+ * @param[out] point_colors: painted colors of points, shape (N, 4), float32
+ * @param[in] color: color image, shape (H, W, 3), uint8
+ * @param[in] depth: depth image, shape (H, W), float32
+ * @param[in] transform: world to camera transformation matrix, shape (4, 4), float32
+ * @param[in] intrinsic: camera intrinsic parameters, shape (9,), float32
+ */
 void ProjectPaint(glm::vec3* points, glm::vec3* normals, glm::vec4* point_colors, unsigned char* color, float* depth, glm::mat4* transform, float* intrinsic,
 	int num_points, int depth_width, int depth_height, int color_width, int color_height) {
 
@@ -24,15 +35,18 @@ void ProjectPaint(glm::vec3* points, glm::vec3* normals, glm::vec4* point_colors
 		glm::vec4 wn(normals[i], 0);
 		wn = world2cam * wn;
 
+		// Backface culling: if the normal is facing away from the camera, skip this point
 		if (glm::dot(wp, wn) > 0)
 			continue;
 
 		float d_px = wp[0] / wp[2] * d_fx + d_cx;
 		float d_py = wp[1] / wp[2] * d_fy + d_cy;
 
+		// Get the depth value of the projected point
 		float gt_z = wp[2];
 		if (d_px >= 0 && d_py >= 0 && d_px < depth_width && d_py < depth_height) {
 			float d = depth[((int)d_py) * depth_width + (int)d_px];
+			// If the depth difference is less than 5cm, paint the color
 			if (std::abs(d * 1e-3f - gt_z) < 0.05) {
 				float c_px = d2c_x * d_px;
 				float c_py = d2c_y * d_py;

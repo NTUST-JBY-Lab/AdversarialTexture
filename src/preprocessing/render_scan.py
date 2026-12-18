@@ -1,4 +1,14 @@
+"""
+This script is used to preprocess the "sens" data
 
+Pipeline:
+1. Load the OBJ model and the cameras (sens file)
+2. Precompute camera pose pairs for each view (within 15 degrees)
+3. Generate the initial texture map by blending all views' colors
+4. For each view, save the mask
+   , masked color map, masked depth map
+   , masked uv of the seen faces and pose information
+"""
 import os
 import loader
 import rasterizer
@@ -33,6 +43,14 @@ def getDepth():
   return depth
 
 def getVMap(handle):
+  """
+  Get the vertex index map, vertex weight map and face index map from the renderer.
+
+  :return vindices, vweights, findices: 
+	- vindices: 3 vertex indices of the seen face, shape (480, 640, 3), int32\n
+	- vweights: barycentric coordinate of the seen point, shape (480, 640, 3), float32  
+	- findices: index of the seen face, shape (480, 640), int32
+  """
   vindices = np.zeros((480, 640, 3), dtype='int32')
   vweights = np.zeros((480, 640, 3), dtype='float32')
   findices = np.zeros((480, 640), dtype='int32')
@@ -42,6 +60,9 @@ def getVMap(handle):
   return vindices, vweights, findices
 
 def Project(info, world2cam, point):
+	"""
+	Project 3D points to 2D image plane using camera intrinsic and extrinsic parameters.
+	"""
 	points = np.transpose(np.dot(world2cam[0:3,0:3], np.transpose(point)))
 	points[:,0] += world2cam[0,3]
 	points[:,1] += world2cam[1,3]
@@ -57,6 +78,7 @@ obj_file = data_path + '/shape/' + sys.argv[1] + '.obj'
 
 V, F, VT, FT, VN, FN = loader.LoadOBJ(obj_file)
 
+# Load images and camera parameters
 colors, depths, cam2worlds, intrinsic = loader.LoadSens(sens_file)
 
 if not os.path.exists(data_path + '/ObjectScan_video'):
@@ -64,12 +86,16 @@ if not os.path.exists(data_path + '/ObjectScan_video'):
 if not os.path.exists(data_path + '/ObjectScan_video/%s'%(sys.argv[1])):
 	os.mkdir(data_path + '/ObjectScan_video/%s'%(sys.argv[1]))
 
+# Generate pose pairs
+# For each camera view, find all other camera views that are within 15 degrees of the viewing direction
 fp = open(data_path + '/ObjectScan_video/%s/pose_pair.pkl'%(sys.argv[1]),'wb')
 t = []
 min_len = 10000
 for i in range(cam2worlds.shape[0]):
 	a = []
 	for j in range(cam2worlds.shape[0]):
+		# Check if the angle between two camera views is less than 15 degrees
+		# cam2worlds[i,:,2] is the camera viewing direction (z axis)
 		angle = np.dot(cam2worlds[i,:,2], cam2worlds[j,:,2])
 		if angle > np.cos(15.0 / 180.0 * np.pi):
 			a.append(j)
@@ -85,16 +111,16 @@ Render.InitializeCamera(640,480,
 
 vweights, findices = rasterizer.RasterizeTexture(VT, FT, tex_dim, tex_dim)
 
-print('generate textiles')
+print('generate 3D position of OBJ model\'s UV map textiles')
 points, normals, coords = rasterizer.GeneratePoints(V, F, VN, FN, vweights, findices)
 
-print('paint colors')
+print('paint each textile point by blending all views\' color')
 point_colors = np.zeros((points.shape[0], 4), dtype='float32')
 
 for i in range(colors.shape[0]):
 	painter.ProjectPaint(points, normals, point_colors, colors[i], depths[i], np.linalg.inv(cam2worlds[i]).astype('float32'), intrinsic)
 
-print('prepare final texture')
+print('generate initial texture map')
 original_texture = np.zeros((tex_dim, tex_dim, 3), dtype='uint8')
 painter.PaintToTexturemap(original_texture, point_colors, coords)
 

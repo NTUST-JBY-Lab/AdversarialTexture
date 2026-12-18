@@ -1,8 +1,19 @@
 import os
 import cv2
 import numpy as np
+import argparse
+from pathlib import Path
 
 from config import *
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--data_path", type=Path, default=data_path)
+args = parser.parse_args()
+
+if not args.data_path.exists():
+	print("Data path does not exist: %s"%(args.data_path))
+	exit()
+data_path = str(args.data_path)
 
 shapes = os.listdir(data_path + '/result/')
 
@@ -20,7 +31,13 @@ views = {'chair00':0, 'chair01':60, 'chair02':0, 'chair03':0, 'chair04':120,
 
 for s in shapes:
 	our_texture = cv2.imread(data_path + '/result/' + s + '/' + s + '.png')
+	if our_texture is None:
+		print("Texture not found: %s"%(data_path + '/result/' + s + '/' + s + '.png'))
+		continue
 	l2_texture = cv2.imread(data_path + '/shape/' + s + '.png')
+	if l2_texture is None:
+		print("Texture not found: %s"%(data_path + '/shape/' + s + '.png'))
+		continue
 
 	if not s in views:
 		continue
