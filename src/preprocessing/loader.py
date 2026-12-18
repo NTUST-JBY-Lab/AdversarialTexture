@@ -1,11 +1,15 @@
 from ctypes import *
 import numpy as np
 import sys
+import os
+import trimesh
+import xatlas
 
+_libdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Rasterizer')
 if sys.platform == 'win32':
-	Sens = cdll.LoadLibrary('./Rasterizer/libSens.dll')
+	Sens = cdll.LoadLibrary(os.path.join(_libdir, 'libSens.dll'))
 else:
-	Sens = cdll.LoadLibrary('./Rasterizer/libSens.so')
+	Sens = cdll.LoadLibrary(os.path.join(_libdir, 'libSens.so'))
 
 def LoadSens(filename):
 	print(filename)
@@ -27,40 +31,26 @@ def LoadSens(filename):
 	return colors, depths, cam2worlds, intrinsic
 
 def LoadOBJ(filename):
-	lines = [l.strip() for l in open(filename)]
-	V = []
-	VT = []
-	VN = []
-	F = []
-	FT = []
-	FN = []
-	for l in lines:
-		words = [w for w in l.split(' ') if w != '']
-		if words[0] == 'v':
-			V.append([float(words[1]), float(words[2]), float(words[3])])
-		elif words[0] == 'vt':
-			VT.append([float(words[1]), float(words[2])])
-		elif words[0] == 'vn':
-			VN.append([float(words[1]), float(words[2]), float(words[3])])
-		elif words[0] == 'f':
-			f = []
-			ft = []
-			fn = []
-			for j in range(1, 4):
-				w = words[j].split('/')
-				f.append(int(w[0])-1)
-				ft.append(int(w[1])-1)
-				fn.append(int(w[2])-1)
-			F.append(f)
-			FT.append(ft)
-			FN.append(fn)
+	trimesh_obj = trimesh.load_mesh(filename, process=False)
+	uvs = getattr(trimesh_obj.visual, 'uv', None)
 
-	V = np.array(V, dtype='float32')
-	VT = np.array(VT, dtype='float32')
-	VN = np.array(VN, dtype='float32')
-	F = np.array(F, dtype='int32')
-	FT = np.array(FT, dtype='int32')
-	FN = np.array(FN, dtype='int32')
+	if uvs is None or len(uvs) == 0:
+		print('No UV coordinates found in the mesh. Use xatlas to generate them...')
+		vmapping, indices, uvs = xatlas.parametrize(trimesh_obj.vertices, trimesh_obj.faces)
+
+		V  = trimesh_obj.vertices[vmapping].astype(np.float32)
+		VT = uvs.astype(np.float32)
+		VN = trimesh_obj.vertex_normals[vmapping].astype(np.float32)
+		F  = indices.astype(np.int32)
+		FT = indices.astype(np.int32)
+		FN = indices.astype(np.int32)
+	else:
+		V  = trimesh_obj.vertices.astype(np.float32)
+		VT = uvs.astype(np.float32)
+		VN = trimesh_obj.vertex_normals.astype(np.float32)
+		F  = trimesh_obj.faces.astype(np.int32)
+		FT = trimesh_obj.faces.astype(np.int32)
+		FN = trimesh_obj.faces.astype(np.int32)
 
 	return V, F, VT, FT, VN, FN
 

@@ -68,7 +68,7 @@ for step in range(max_steps):
     results = sess.run(fetches)
 
     if step % 100 == 0:
-        cv2.imwrite('%s/%06d.png'%(a.output_dir,step//100),\
+        imwrite('%s/%06d.png'%(a.output_dir,step//100),\
             (np.clip(results['outputs'][0] * 0.5 + 0.5,0,1)\
                 * 255).astype('uint8'))
 
@@ -78,6 +78,6 @@ for step in range(max_steps):
             results['lossG'], results['lossD']))
 
     if step == max_steps - 1:
-        cv2.imwrite('%s/%s.png'%(a.output_dir,filename),\
+        imwrite('%s/%s.png'%(a.output_dir,filename),\
             (np.clip(results['outputs'][0] * 0.5 + 0.5,0,1)\
                 * 255).astype('uint8'))

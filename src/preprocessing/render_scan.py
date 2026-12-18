@@ -10,68 +10,26 @@ Pipeline:
    , masked uv of the seen faces and pose information
 """
 import os
+import sys
+from pathlib import Path
+
+file_dir = Path(__file__).parent
+sys.path.insert(0, file_dir.parent) # for config
+sys.path.insert(0, file_dir) # for render_scan_util, loader, rasterizer, painter
+from config import *
+from render_scan_util import *
 import loader
 import rasterizer
 import painter
-import sys
+sys.path.remove(file_dir)
+sys.path.remove(file_dir.parent)
+
 import numpy as np
 import skimage.io as sio
 import cv2
-from ctypes import *
 from skimage.restoration import (denoise_tv_chambolle, denoise_bilateral,
                                  denoise_wavelet, estimate_sigma)
 import pickle
-sys.path.insert(1, '..')
-from config import *
-
-if sys.platform == 'win32':
-  Render = cdll.LoadLibrary('./CudaRender/libRender.dll')
-else:
-  Render = cdll.LoadLibrary('./CudaRender/libRender.so')
-def SetMesh(V, F):
-  handle = Render.SetMesh(c_void_p(V.ctypes.data), c_void_p(F.ctypes.data), V.shape[0], F.shape[0])
-  return handle
-
-def render(handle, world2cam):
-  Render.SetTransform(handle, c_void_p(world2cam.ctypes.data))
-  Render.Render(handle);
-
-def getDepth():
-  depth = np.zeros((480,640), dtype='float32')
-  Render.GetDepth(c_void_p(depth.ctypes.data))
-
-  return depth
-
-def getVMap(handle):
-  """
-  Get the vertex index map, vertex weight map and face index map from the renderer.
-
-  :return vindices, vweights, findices: 
-	- vindices: 3 vertex indices of the seen face, shape (480, 640, 3), int32\n
-	- vweights: barycentric coordinate of the seen point, shape (480, 640, 3), float32  
-	- findices: index of the seen face, shape (480, 640), int32
-  """
-  vindices = np.zeros((480, 640, 3), dtype='int32')
-  vweights = np.zeros((480, 640, 3), dtype='float32')
-  findices = np.zeros((480, 640), dtype='int32')
-
-  Render.GetVMap(handle, c_void_p(vindices.ctypes.data), c_void_p(vweights.ctypes.data), c_void_p(findices.ctypes.data))
-
-  return vindices, vweights, findices
-
-def Project(info, world2cam, point):
-	"""
-	Project 3D points to 2D image plane using camera intrinsic and extrinsic parameters.
-	"""
-	points = np.transpose(np.dot(world2cam[0:3,0:3], np.transpose(point)))
-	points[:,0] += world2cam[0,3]
-	points[:,1] += world2cam[1,3]
-	points[:,2] += world2cam[2,3]
-	x = points[:,0] / points[:,2] * info[0,0] + info[0,2]
-	y = points[:,1] / points[:,2] * info[1,1] + info[1,2]
-	return np.array([x,y,points[:,2]])
-
-tex_dim = 1024
 
 sens_file = data_path + '/scan/' + sys.argv[1] + '_video.sens'
 obj_file = data_path + '/shape/' + sys.argv[1] + '.obj'
@@ -89,21 +47,7 @@ if not os.path.exists(data_path + '/ObjectScan_video/%s'%(sys.argv[1])):
 # Generate pose pairs
 # For each camera view, find all other camera views that are within 15 degrees of the viewing direction
 fp = open(data_path + '/ObjectScan_video/%s/pose_pair.pkl'%(sys.argv[1]),'wb')
-t = []
-min_len = 10000
-for i in range(cam2worlds.shape[0]):
-	a = []
-	for j in range(cam2worlds.shape[0]):
-		# Check if the angle between two camera views is less than 15 degrees
-		# cam2worlds[i,:,2] is the camera viewing direction (z axis)
-		angle = np.dot(cam2worlds[i,:,2], cam2worlds[j,:,2])
-		if angle > np.cos(15.0 / 180.0 * np.pi):
-			a.append(j)
-	if len(a) < min_len:
-		min_len = len(a)
-	t.append(a)
-
-pickle.dump(t, fp)
+pickle.dump(GeneratePosePairs(cam2worlds), fp)
 fp.close()
 
 Render.InitializeCamera(640,480,

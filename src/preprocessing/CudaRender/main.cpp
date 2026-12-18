@@ -119,4 +119,17 @@ void expand(glm::vec3* textureToImage, unsigned char* mask, int width, int heigh
 	}
 }
 */
+
+// 等待 GPU 完成並回傳最近一次的 CUDA 錯誤碼（0 = 成功），錯誤訊息寫入 msg。
+// CUDA kernel 的錯誤不會主動回報，除錯時從 Python 呼叫這個函式檢查。
+int GetCudaError(char* msg, int msg_len) {
+	cudaError_t err = cudaDeviceSynchronize();
+	if (err == cudaSuccess)
+		err = cudaGetLastError();
+	if (msg && msg_len > 0) {
+		strncpy(msg, cudaGetErrorString(err), msg_len - 1);
+		msg[msg_len - 1] = '\0';
+	}
+	return (int)err;
+}
 };

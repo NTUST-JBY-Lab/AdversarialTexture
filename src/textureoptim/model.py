@@ -80,7 +80,7 @@ def create_model(data,lr_D,lr_G,beta1,initial_file):
 
     def create_texture(initial_file):
         if not initial_file is None:
-            t = cv2.imread(initial_file)
+            t = cv2.imdecode(np.fromfile(initial_file, dtype=np.uint8), cv2.IMREAD_COLOR)
             p = np.sum(t, axis=2) > 0
             t = (t / 255.0 * 2.0 - 1.0)
             for j in range(3):

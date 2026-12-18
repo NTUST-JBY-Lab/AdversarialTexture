@@ -3,5 +3,13 @@
   "version": "1.0",
   "dependencies": [
     "glm"
+  ],
+  "overrides": [
+    {
+      "$comment": "glm 1.x 的 mat3 * vec3 在 CUDA 裝置端會算錯（渲染結果全空），原始程式碼是用 0.9.x 寫的",
+      "name": "glm",
+      "version": "0.9.9.8",
+      "port-version": 2
+    }
   ]
 }

@@ -24,12 +24,33 @@ kernel = None
 tex_dim_height = 1024
 tex_dim_width = 1024
 
-IMAGE_WIDTH = 640
-IMAGE_HEIGHT = 480
+# 舊格式（ObjectScan）所有 view 共用一組內參（intrinsic.txt）。
+# 新格式（render_scan_LTBC.py）每個 view 有自己的 %05d_intrinsic.txt，影像大小也可以不同。
 
 
 dictionary = {}
 cached = False
+def imread(path, flags=cv2.IMREAD_COLOR):
+    """cv2.imread 在 Windows 上不支援非 ASCII 路徑，改用 imdecode。"""
+    img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), flags)
+    if img is None:
+        raise IOError("cannot read image: " + path)
+    return img
+
+def imwrite(path, img):
+    """cv2.imwrite 在 Windows 上不支援非 ASCII 路徑，改用 imencode。"""
+    ok, buf = cv2.imencode(os.path.splitext(path)[1], img)
+    if not ok:
+        raise IOError("cannot write image: " + path)
+    buf.tofile(path)
+
+def LoadIntrinsic(root, index):
+    """回傳長度 16 的內參（4x4 攤平）：fx=[0], cx=[2], fy=[5], cy=[6]。"""
+    per_view = root + '/%05d_intrinsic.txt'%(index)
+    if os.path.exists(per_view):
+        return np.reshape(np.loadtxt(per_view), [16])
+    return intrinsic
+
 def LoadDataByID(root, index):
     #if not index in dictionary:
     color_src_img = root + '/%05d_color.png'%(index)
@@ -38,14 +59,15 @@ def LoadDataByID(root, index):
     mask_src_img = root + '/%05d_mask.png'%(index)
 
     pose = root + '/%05d_pose.txt'%(index)
-    color_src = cv2.imread(color_src_img) / 255.0
+    color_src = imread(color_src_img) / 255.0
     uv_src = np.load(uv_src_img)['arr_0']
     depth_src = np.load(depth_src_img)['arr_0']
-    mask_src = cv2.imread(mask_src_img,cv2.IMREAD_UNCHANGED) / 255.0
+    mask_src = imread(mask_src_img,cv2.IMREAD_UNCHANGED) / 255.0
     world2cam = np.loadtxt(pose)
+    K = LoadIntrinsic(root, index)
     return color_src.astype('float32'), uv_src.astype('float32'),\
         depth_src.astype('float32'), mask_src.astype('float32'),\
-        world2cam.astype('float32')
+        world2cam.astype('float32'), K
 
 def LoadChunk(filename):
     global cached, dictionary
@@ -60,40 +82,39 @@ def LoadChunk(filename):
     index = int(filename[-15:-10])
     root = filename[:-16]
 
-    color_src, uv_src, depth_src, mask_src, world2cam_src\
+    color_src, uv_src, depth_src, mask_src, world2cam_src, K_src\
         = LoadDataByID(root, index)
 
     rindex = random.choice(view_pairs[index])
     if rindex != index:
-        color_tar, uv_tar, depth_tar, mask_tar, world2cam_tar\
+        color_tar, uv_tar, depth_tar, mask_tar, world2cam_tar, K_tar\
             = LoadDataByID(root, rindex)
         
         cam2world_src = np.linalg.inv(world2cam_src)
         src2tar = np.transpose(np.dot(world2cam_tar, cam2world_src))
 
-        y = np.linspace(0,IMAGE_HEIGHT-1,IMAGE_HEIGHT)
-        x = np.linspace(0,IMAGE_WIDTH-1,IMAGE_WIDTH)
+        # 來源和目標 view 的大小、內參可以不同：
+        # 用來源的內參把像素反投影成 3D，再用目標的內參投影到目標影像
+        src_h, src_w = depth_src.shape
+        tar_h, tar_w = depth_tar.shape
+        y = np.linspace(0,src_h-1,src_h)
+        x = np.linspace(0,src_w-1,src_w)
         xx, yy = np.meshgrid(x,y)
 
-        fx = intrinsic[0]
-        cx = intrinsic[2]
-        fy = intrinsic[5]
-        cy = intrinsic[6]
-
-        x = (xx - cx) / fx * depth_src
-        y = (yy - cy) / fy * depth_src
-        coords = np.zeros((IMAGE_HEIGHT,IMAGE_WIDTH,4))
+        x = (xx - K_src[2]) / K_src[0] * depth_src
+        y = (yy - K_src[6]) / K_src[5] * depth_src
+        coords = np.zeros((src_h,src_w,4))
         coords[:,:,0] = x
         coords[:,:,1] = y
         coords[:,:,2] = depth_src
         coords[:,:,3] = 1
         coords = np.dot(coords, src2tar)
         z_tar = coords[:,:,2]
-        x = coords[:,:,0] / (1e-8+z_tar) * fx + cx
-        y = coords[:,:,1] / (1e-8+z_tar) * fy + cy
+        x = coords[:,:,0] / (1e-8+z_tar) * K_tar[0] + K_tar[2]
+        y = coords[:,:,1] / (1e-8+z_tar) * K_tar[5] + K_tar[6]
 
         mask0 = (depth_src == 0)
-        mask1 = (x < 0) + (y < 0) + (x >= IMAGE_WIDTH-1) + (y >= IMAGE_HEIGHT-1)
+        mask1 = (x < 0) + (y < 0) + (x >= tar_w-1) + (y >= tar_h-1)
         lx = np.floor(x).astype('float32')
         ly = np.floor(y).astype('float32')
         rx = (lx + 1).astype('float32')
@@ -144,7 +165,7 @@ def LoadChunk(filename):
 
 def create_dataset(parent_dir, texture_name, Cache=False):
     print(texture_name)
-    p = cv2.imread(texture_name)
+    p = imread(texture_name)
     
     global tex_dim_height, tex_dim_width, cached
     cached = Cache
@@ -168,8 +189,11 @@ def create_dataset(parent_dir, texture_name, Cache=False):
         p.append(i)
         view_pairs[i] = np.array(p,dtype='int32')
 
-    intrinsic = np.loadtxt(parent_dir + '/intrinsic.txt')
-    intrinsic = np.reshape(intrinsic, [16])
+    # 舊格式的共用內參；新格式每個 view 有自己的 %05d_intrinsic.txt，這個檔案可以不存在
+    if os.path.exists(parent_dir + '/intrinsic.txt'):
+        intrinsic = np.reshape(np.loadtxt(parent_dir + '/intrinsic.txt'), [16])
+    else:
+        intrinsic = None
 
     #color_paths = color_paths[:1]
     dataset = tf.data.Dataset.from_tensor_slices(color_paths)
@@ -189,10 +213,11 @@ def create_dataset(parent_dir, texture_name, Cache=False):
     uv_src = next_element[2]
     mask = next_element[3]
 
-    color_src.set_shape([1,IMAGE_HEIGHT,IMAGE_WIDTH,3])
-    color_tar.set_shape([1,IMAGE_HEIGHT,IMAGE_WIDTH,3])
-    uv_src.set_shape([1,IMAGE_HEIGHT,IMAGE_WIDTH,2])
-    mask.set_shape([1,IMAGE_HEIGHT,IMAGE_WIDTH,1])
+    # 每個 view 的影像大小可以不同（batch = 1），長寬設為未知
+    color_src.set_shape([1,None,None,3])
+    color_tar.set_shape([1,None,None,3])
+    uv_src.set_shape([1,None,None,2])
+    mask.set_shape([1,None,None,1])
 
     return Dataset(color_src=color_src,\
         color_tar=color_tar, uv_src=uv_src, mask=mask)
