@@ -4,7 +4,8 @@ from __future__ import print_function
 
 import os
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
 import argparse
 import glob
 import cv2
@@ -181,7 +182,7 @@ def create_dataset(parent_dir, texture_name, Cache=False):
     dataset = dataset.shuffle(1)
     dataset = dataset.prefetch(1)
 
-    iterator = dataset.make_one_shot_iterator()
+    iterator = tf.data.make_one_shot_iterator(dataset)
     next_element = iterator.get_next()
     color_src = next_element[0]
     color_tar = next_element[1]

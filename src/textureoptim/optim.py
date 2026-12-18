@@ -4,7 +4,8 @@ from __future__ import print_function
 
 import os
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
 import argparse
 import glob
 import cv2
@@ -46,7 +47,11 @@ else:
 logdir = a.output_dir
 max_steps = 4001
 
-sess = tf.Session()
+# 預設 TF 會一次佔滿 GPU 記憶體；在 Windows 上這也會算進系統 commit 額度，
+# 導致 OpenCV 等其他配置失敗。改成用多少配多少。
+config = tf.ConfigProto()
+config.gpu_options.allow_growth = True
+sess = tf.Session(config=config)
 sess.run(tf.global_variables_initializer())
 
 for step in range(max_steps):

@@ -4,7 +4,8 @@ from __future__ import print_function
 
 import os
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
 import argparse
 import glob
 import cv2
@@ -19,6 +20,42 @@ EPS = 1e-12
 Model = collections.namedtuple("Model", "predict_real,predict_fake,\
     predict_mask,discrim_loss,discrim_loss_final,gen_loss_GAN,gen_loss_L1,\
     outputs,texture,train,l1_weight,global_step")
+
+def bilinear_resampler(data, warp, name='resampler'):
+    """取代 TF1 的 tf.contrib.resampler.resampler（TF2 已移除）。
+
+    data: [B, H, W, C]；warp: [B, h, w, 2]，最後一維為像素座標 (x, y)。
+    雙線性內插，落在影像外的鄰點以 0 計，和 tf.contrib.resampler 相同。
+    純 TF 運算，可在 GPU 上執行，並可對 data 反向傳播。
+    """
+    with tf.name_scope(name):
+        shape = tf.shape(data)
+        batch, height, width = shape[0], shape[1], shape[2]
+        x = warp[..., 0]
+        y = warp[..., 1]
+        x0 = tf.floor(x)
+        y0 = tf.floor(y)
+        wx = tf.expand_dims(x - x0, -1)
+        wy = tf.expand_dims(y - y0, -1)
+        x0 = tf.cast(x0, tf.int32)
+        y0 = tf.cast(y0, tf.int32)
+
+        b = tf.range(batch)
+        b = tf.reshape(b, tf.concat([[batch], tf.ones([tf.rank(x) - 1], tf.int32)], 0))
+        b = tf.broadcast_to(b, tf.shape(x0))
+
+        def sample(xi, yi):
+            valid = (xi >= 0) & (xi < width) & (yi >= 0) & (yi < height)
+            xc = tf.clip_by_value(xi, 0, width - 1)
+            yc = tf.clip_by_value(yi, 0, height - 1)
+            values = tf.gather_nd(data, tf.stack([b, yc, xc], axis=-1))
+            return values * tf.expand_dims(tf.cast(valid, data.dtype), -1)
+
+        return (sample(x0, y0) * (1 - wx) * (1 - wy)
+                + sample(x0 + 1, y0) * wx * (1 - wy)
+                + sample(x0, y0 + 1) * (1 - wx) * wy
+                + sample(x0 + 1, y0 + 1) * wx * wy)
+
 
 def create_model(data,lr_D,lr_G,beta1,initial_file):
 
@@ -97,8 +134,7 @@ def create_model(data,lr_D,lr_G,beta1,initial_file):
     l1_weight = float(10.0) * (float(0.8) **\
         tf.dtypes.cast((global_step//960),tf.float32))
     texture = create_texture(initial_file)
-    outputs = tf.contrib.resampler.resampler(\
-        texture, data.uv_src, name='resampler')
+    outputs = bilinear_resampler(texture, data.uv_src, name='resampler')
     mask3 = tf.concat((data.mask, data.mask, data.mask), axis=3)
     outputs = outputs * mask3
 
