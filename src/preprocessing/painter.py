@@ -1,11 +1,13 @@
 from ctypes import *
 import numpy as np
 import sys
+import os
+libpath = os.path.dirname(os.path.abspath(__file__))
 
 if sys.platform == 'win32':
-	Painter = cdll.LoadLibrary('./Rasterizer/libPainter.dll')
+	Painter = cdll.LoadLibrary(f'{libpath}/Rasterizer/libPainter.dll')
 else:
-	Painter = cdll.LoadLibrary('./Rasterizer/libPainter.so')
+	Painter = cdll.LoadLibrary(f'{libpath}/Rasterizer/libPainter.so')
 
 def ProjectPaint(points, normals, point_colors, color, depth, world2cam, intrinsic):
 	Painter.ProjectPaint(c_void_p(points.ctypes.data), c_void_p(normals.ctypes.data), c_void_p(point_colors.ctypes.data),

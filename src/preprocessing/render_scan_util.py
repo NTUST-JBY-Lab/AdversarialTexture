@@ -2,7 +2,7 @@ from ctypes import *
 import sys
 import numpy as np
 from pathlib import Path
-file_dir = Path(__file__).parent
+file_dir = Path(__file__).parent.resolve()
 
 if sys.platform == 'win32':
   Render = cdll.LoadLibrary(f'{file_dir}/CudaRender/libRender.dll')
@@ -84,4 +84,6 @@ def GeneratePosePairs(cam2worlds):
 
     return t
 
-tex_dim = 1024
+__all__ = [
+  'SetMesh', 'SetCamera', 'render', 'getDepth', 'getVMap', 'Project', 'GeneratePosePairs', 'Render'
+]

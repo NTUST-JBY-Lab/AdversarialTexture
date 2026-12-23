@@ -126,7 +126,7 @@ def write_obj(path, V, VT, F, FT, mtl_name, texture_name):
 
 
 def render_scan_LTBC(scene_folder: Path, model_file: Path, output_folder: Path, img_resize: int = 640,
-                     axis: str = "auto", tex_dim: int = 1024, target_depth: float = 10.0,
+                     axis: str = "none", tex_dim: int = 1024, target_depth: float = 10.0,
                      min_coverage: float = 0.02, max_views: int = 0, min_overlap: float = 0.3):
     t0 = time.time()
     output_folder = Path(output_folder)
@@ -253,7 +253,7 @@ def main():
     parser.add_argument("model_file", type=Path)
     parser.add_argument("output_folder", type=Path)
     parser.add_argument("--img_resize", type=int, default=640, help="Resize the input image's longer dimension to this size (default: 640)")
-    parser.add_argument("--axis", default="auto", choices=["auto"] + list(AXIS_TRANSFORMS), help="網格座標軸轉換（預設自動判斷）")
+    parser.add_argument("--axis", default="none", choices=["auto"] + list(AXIS_TRANSFORMS), help="網格座標軸轉換（預設不轉換）")
     parser.add_argument("--tex_dim", type=int, default=1024, help="貼圖大小（預設 1024）")
     parser.add_argument("--target_depth", type=float, default=10.0, help="場景縮放後相機到網格的典型深度（預設 10）")
     parser.add_argument("--min_coverage", type=float, default=0.02, help="網格覆蓋率低於此值的 view 會被略過（預設 0.02）")

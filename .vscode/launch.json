@@ -4,14 +4,30 @@
     // 如需詳細資訊，請瀏覽: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-
+        {
+            "name": "Python 偵錯工具: 帶引數的目前檔案",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "args": "${command:pickArgs}"
+        },
+        {
+            "name": "Preprocess - sens",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/preprocessing/render_scan.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": "${command:pickArgs}"
+        },
         {
             "name": "Optimize",
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/src/textureoptim/optim.py",
             "console": "integratedTerminal",
-            "cwd": "${workspaceFolder}/src/textureoptim/",
+            "cwd": "${workspaceFolder}",
             "args": "${command:pickArgs}"
         }
     ]

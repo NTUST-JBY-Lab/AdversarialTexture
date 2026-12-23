@@ -12,17 +12,18 @@ Pipeline:
 import os
 import sys
 from pathlib import Path
+from ctypes import c_float
 
-file_dir = Path(__file__).parent
-sys.path.insert(0, file_dir.parent) # for config
-sys.path.insert(0, file_dir) # for render_scan_util, loader, rasterizer, painter
+file_dir = Path(__file__).parent.resolve()
+sys.path.insert(0, str(file_dir.parent)) # for config
+sys.path.insert(0, str(file_dir)) # for render_scan_util, loader, rasterizer, painter
 from config import *
 from render_scan_util import *
 import loader
 import rasterizer
 import painter
-sys.path.remove(file_dir)
-sys.path.remove(file_dir.parent)
+sys.path.remove(str(file_dir))
+sys.path.remove(str(file_dir.parent))
 
 import numpy as np
 import skimage.io as sio
@@ -31,6 +32,7 @@ from skimage.restoration import (denoise_tv_chambolle, denoise_bilateral,
                                  denoise_wavelet, estimate_sigma)
 import pickle
 
+tex_dim = 1024
 sens_file = data_path + '/scan/' + sys.argv[1] + '_video.sens'
 obj_file = data_path + '/shape/' + sys.argv[1] + '.obj'
 

@@ -114,7 +114,7 @@ def read_cam_file(cam_file):
     return world2cam.astype(np.float32), f, d0, d1, paspect, ppx, ppy
 
 
-def load_mvs_scene(scene_folder, verbose=True):
+def load_mvs_scene(scene_folder, verbose=True) -> list[View]:
     """讀取 Scene folder 裡所有「有對應 .cam」的影像，依檔名排序。
 
     影像大小只讀檔頭（Pillow），不會把整張影像載入。

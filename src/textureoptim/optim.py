@@ -15,9 +15,13 @@ import random
 import collections
 import time
 from tensorflow.python.client import device_lib
+import sys
 
+file_dir = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, file_dir)
 from dataset import *
 from model import *
+sys.path.remove(file_dir)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--input_dir", type=str, required=True)
