@@ -79,12 +79,16 @@ __global__ void Render_gpu(glm::vec3* positions, glm::ivec3* indices, int* color
 		return;
 
 	glm::ivec3 face = indices[idx];
+	// transform to camera space
 	glm::dvec3 p1 = glm::dvec3(rotation * positions[face[0]] + translation);
 	glm::dvec3 p2 = glm::dvec3(rotation * positions[face[1]] + translation);
 	glm::dvec3 p3 = glm::dvec3(rotation * positions[face[2]] + translation);
 
 	glm::dvec3 n = glm::cross(p2 - p1, p3 - p1);
-	if (p1.z < 0.02 || p2.z < 0.02 || p3.z < 0.02 || n.z > 0)
+	// 背面剔除：透視投影下要看法向量和「相機到面的視線」的夾角，dot(n, p1) > 0 才是背面。
+	// （原本用 n.z > 0 是正交投影的判斷，對接近平行光軸、位在畫面邊緣的面會誤判，
+	//   把朝向相機的牆面剔除，渲染結果出現破洞）
+	if (p1.z < 0.02 || p2.z < 0.02 || p3.z < 0.02 || glm::dot(n, p1) > 0)
 		return;
 
 	p1.z = 1.0f / p1.z;
