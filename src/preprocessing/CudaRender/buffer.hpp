@@ -6,6 +6,9 @@
 //#include <opencv2/opencv.hpp>
 #include <vector>
 
+// z-buffer 的空值：全部位元為 1，比任何有效的「深度 + payload」都大
+#define Z_EMPTY 0xFFFFFFFFFFFFFFFFull
+
 class VertexBuffer
 {
 public:
@@ -51,7 +54,10 @@ public:
 	//cv::Mat GetImage();
 	void GetDepth(float* depth);
 	void GetVMap(glm::ivec3* vindices, glm::vec3* vweights, int* findices);
-	int* d_z;
+	// z-buffer：每個像素一個 64-bit 值，高 32 位是線性深度的 float 位元，
+	// 低 32 位是 payload（面編號或打包的 RGB），用一次 atomicMin 同時決定兩者。
+	// 沒有面的像素為 Z_EMPTY。
+	unsigned long long* d_z;
 	int* d_colors;
 	int* d_findices;
 	glm::vec3* d_vweights;

@@ -105,7 +105,7 @@ void FrameBuffer::Initialize(int rows, int cols) {
 		Reset();
 		row = rows;
 		col = cols;
-		cudaMalloc(&d_z, sizeof(int) * row * col);
+		cudaMalloc(&d_z, sizeof(unsigned long long) * row * col);
 		cudaMalloc(&d_colors, sizeof(int) * row * col);
 		cudaMalloc(&d_findices, sizeof(int) * row * col);
 		cudaMalloc(&d_depth, sizeof(float) * row * col);
@@ -115,7 +115,10 @@ void FrameBuffer::Initialize(int rows, int cols) {
 }
 
 void FrameBuffer::ClearBuffer() {
-	cudaMemset(d_z, 0, sizeof(int) * row * col);
+	// cudaMemset 是逐 byte 填值，只有在 Z_EMPTY 的每個 byte 都是 0xFF 時，
+	// 才能用它把每個元素清成 Z_EMPTY；若改了 Z_EMPTY，這裡要改成用 kernel 逐元素填值
+	static_assert(Z_EMPTY == 0xFFFFFFFFFFFFFFFFull, "Z_EMPTY must be all 0xFF bytes to be cleared by cudaMemset");
+	cudaMemset(d_z, 0xFF, sizeof(unsigned long long) * row * col);
 	cudaMemset(d_depth, 0, sizeof(float) * row * col);
 	//cudaMemset(d_findices, 0, sizeof(int) * row * col);
 	std::vector<int> findices(row * col, -1);

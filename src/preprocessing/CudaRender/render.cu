@@ -49,18 +49,23 @@ __device__ int CompactRGBToInt(const glm::vec3& rgb) {
 	+ (255 << 24);
 }
 
-__device__ void atomicExchRGBZ(int* zbuffer, int* image, int z, int rgb) {
-	while (true) {
-		int expected_rgb = *image;
-		int expected_z = *zbuffer;
-		if (expected_z > z)
-			break;
+// z-buffer 的 64-bit 打包：高 32 位放線性深度的 float 位元，低 32 位放 payload。
+// 深度 > 0 時，float 位元當成無號整數比較的大小順序和 float 本身相同，
+// 所以對打包值做 atomicMin，就會一次同時留下「最近的面」和它的 payload，
+// 不會出現深度與 payload 分開寫入時的搶寫問題。深度相同時 payload 較小者勝。
+__device__ __forceinline__
+unsigned long long PackDepth(float depth, int payload) {
+	return ((unsigned long long)__float_as_uint(depth) << 32) | (unsigned int)payload;
+}
 
-		int old_rgb = atomicCAS(image, expected_rgb, rgb);
+__device__ __forceinline__
+float UnpackDepth(unsigned long long z) {
+	return __uint_as_float((unsigned int)(z >> 32));
+}
 
-		if (old_rgb == expected_rgb)
-			break;
-	}
+__device__ __forceinline__
+int UnpackPayload(unsigned long long z) {
+	return (int)(unsigned int)(z & 0xFFFFFFFFull);
 }
 
 __global__ void NaiveRender_gpu(int* color) {
@@ -73,7 +78,7 @@ __global__ void NaiveRender_gpu(int* color) {
 	color[pixel] = CompactRGBToInt(glm::vec3(y / (float)height, x / (float)width, 1));
 }
 
-__global__ void Render_gpu(glm::vec3* positions, glm::ivec3* indices, int* color, int* findices, int* zbuffer) {
+__global__ void Render_gpu(glm::vec3* positions, glm::ivec3* indices, unsigned long long* zbuffer) {
 	int idx = blockIdx.x * blockDim.x + threadIdx.x;
 	if (idx >= num_primitives)
 		return;
@@ -124,48 +129,52 @@ __global__ void Render_gpu(glm::vec3* positions, glm::ivec3* indices, int* color
 			if (isBarycentricCoordInBounds(baryCentricCoordinate)) {
 				int pixel = py * width + px;
 
-				float z = getZAtCoordinate(baryCentricCoordinate, p1, p2, p3);
-				int z_quantize = z * 100000;
+				// 在螢幕空間內插 1/z（透視正確），再取倒數得到線性深度
+				double inv_z = getZAtCoordinate(baryCentricCoordinate, p1, p2, p3);
+				float depth = (float)(1.0 / inv_z);
+				if (!(depth > 0.0f))   // 也排除 NaN，確保位元比較的順序正確
+					continue;
 
-				int original_z = atomicMax(&zbuffer[pixel], z_quantize);
-
-				if (original_z < z_quantize) {
-					/*
-					if (px == 128 && py == 128) {
-						printf("Update %d %d %d %d %d\n", z_quantize, face[0], face[1], face[2], idx);
-						printf("Coordinate %f %f %f\n", baryCentricCoordinate.x, baryCentricCoordinate.y, baryCentricCoordinate.z);
-					}
-					*/
-					glm::vec3 rgb = baryCentricCoordinate;
-					if (render_primitives == 0) {
-						atomicExchRGBZ(&zbuffer[pixel], &color[pixel], z_quantize, CompactRGBToInt(rgb));
-					} else {
-						atomicExchRGBZ(&zbuffer[pixel], &findices[pixel], z_quantize, idx);
-					}
-				}
+				// render_primitives == 0：payload 是重心座標打包成的 RGB（除錯用）
+				// render_primitives == 1：payload 是三角形編號
+				int payload = (render_primitives == 0)
+					? CompactRGBToInt(glm::vec3(baryCentricCoordinate))
+					: idx;
+				atomicMin(&zbuffer[pixel], PackDepth(depth, payload));
 			}
 		}
 	}
 }
 
-__global__ void FetchDepth_gpu(int* z, float* depth) {
+// Render_gpu 結束後，把 z-buffer 的 payload 拆出來寫到 color 或 findices
+// （沒有面的像素維持 ClearBuffer 的初始值：color = 0、findices = -1）
+__global__ void ResolvePayload_gpu(unsigned long long* zbuffer, int* color, int* findices) {
 	int idx = blockIdx.x * blockDim.x + threadIdx.x;
 	if (idx >= height * width)
 		return;
-	int px = idx % width;
-	int py = idx / width;
-	int z_value = z[py * width + px];
-	float d = 0;
-	if (z_value > 0)
-		d = 100000.0 / z_value;
-	depth[py * width + px] = d;
+	unsigned long long z = zbuffer[idx];
+	if (z == Z_EMPTY)
+		return;
+	if (render_primitives == 0)
+		color[idx] = UnpackPayload(z);
+	else
+		findices[idx] = UnpackPayload(z);
 }
 
-__global__ void FetchVMap_gpu(int* d_z, int* findices, glm::vec3* positions, glm::ivec3* faces, glm::ivec3* vindices, glm::vec3* vweights) {
+__global__ void FetchDepth_gpu(unsigned long long* z, float* depth) {
 	int idx = blockIdx.x * blockDim.x + threadIdx.x;
 	if (idx >= height * width)
 		return;
-	if (d_z[idx] == 0) {
+	unsigned long long z_value = z[idx];
+	depth[idx] = (z_value == Z_EMPTY) ? 0.0f : UnpackDepth(z_value);
+}
+
+__global__ void FetchVMap_gpu(unsigned long long* d_z, int* findices, glm::vec3* positions, glm::ivec3* faces, glm::ivec3* vindices, glm::vec3* vweights) {
+	int idx = blockIdx.x * blockDim.x + threadIdx.x;
+	if (idx >= height * width)
+		return;
+	// findices < 0：沒有面，或 render_primitives == 0 時沒有寫入面編號
+	if (d_z[idx] == Z_EMPTY || findices[idx] < 0) {
 		vindices[idx] = glm::ivec3(0, 0, 0);
 		vweights[idx] = glm::vec3(0, 0, 0);
 		return;	
@@ -238,7 +247,10 @@ void Render(VertexBuffer& vertexBuffer, FrameBuffer& frameBuffer, int renderPrim
 
 	cudaMemcpyToSymbol(num_primitives, &vertexBuffer.num_indices, sizeof(int), 0, cudaMemcpyHostToDevice);
 
-	Render_gpu<<<(vertexBuffer.num_indices + 255) / 256, 256>>>(vertexBuffer.d_positions, vertexBuffer.d_indices, frameBuffer.d_colors, frameBuffer.d_findices, frameBuffer.d_z);
+	Render_gpu<<<(vertexBuffer.num_indices + 255) / 256, 256>>>(vertexBuffer.d_positions, vertexBuffer.d_indices, frameBuffer.d_z);
+
+	int num_pixels = frameBuffer.row * frameBuffer.col;
+	ResolvePayload_gpu<<<(num_pixels + 255) / 256, 256>>>(frameBuffer.d_z, frameBuffer.d_colors, frameBuffer.d_findices);
 }
 
 void FetchDepth(FrameBuffer& frameBuffer) {
