@@ -5,6 +5,20 @@ Adversarial Texture Optimization from RGB-D Scans (CVPR 2020).
 
 ## How to Use?
 
+### Compile
+
+1. Install [CUDA toolkit](https://developer.nvidia.com/cuda/toolkit)
+2. See [src/preprocessing](src/preprocessing/README.md) & compile
+
+### Run
+
+Run whole pipeline (Preprocess + Optimization)
+```
+python pipeline_texturing.py <scene_folder> <mesh .obj/.ply> <output folder>
+```
+
+Sequentially:
+
 1. Preprocess the data & generate initial texture (see [src/preprocessing](src/preprocessing/README.md))
 2. Optimize the initial texure (run [src/textureoptim/optim.py](src/textureoptim/optim.py))
 
