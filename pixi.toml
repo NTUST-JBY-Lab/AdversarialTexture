@@ -21,3 +21,9 @@ xatlas = "*"
 
 [tasks]
 check-gpu = "python -c \"import tensorflow as tf; print(tf.__version__, tf.config.list_physical_devices('GPU'))\""
+
+[feature.dev.dependencies]
+matplotlib = "*"
+
+[environments]
+dev = ["dev"]
