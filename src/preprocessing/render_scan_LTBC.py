@@ -148,7 +148,16 @@ def render_scan_LTBC(scene_folder: Path, model_file: Path, output_folder: Path, 
 
     # ------------------------------------------------------------------
     # 2. 篩選看得到網格的 view，並把場景縮放到典型深度 = target_depth
-    #    （CudaRender / ProjectPaint / dataset.py 都有以絕對距離寫死的門檻）
+    #
+    #    target_depth 的單位是「縮放後的場景單位」，也就是輸出的 _depth.npz、_pose.txt
+    #    所用的單位。原始程式碼是為公尺寫的，下列門檻都以這個單位寫死：
+    #      - CudaRender 渲染的近平面 0.02（render.cu Render_gpu）
+    #      - CudaRender FetchVMap 的近平面 0.2（render.cu）
+    #      - ProjectPaint 判斷可見性的深度容許誤差 0.05（paint.cpp）
+    #      - 訓練時 view 間重投影判斷遮擋的深度容許誤差 0.1（dataset.py）
+    #    無人機場景原始深度約數十公尺，蘇澳資料為 30；若不縮放，容許誤差相對深度太小，
+    #    幾乎每個點都會被判成被遮擋。縮放到 10 時，容許誤差約為深度的 0.5%～1%。
+    #    縮放倍率會寫進 preprocess_info.json 的 "scale"，model.obj 仍使用原始座標。
     # ------------------------------------------------------------------
     handle = SetMesh(V, F)
     stats = probe_views(handle, views)
@@ -255,7 +264,11 @@ def main():
     parser.add_argument("--img_resize", type=int, default=640, help="Resize the input image's longer dimension to this size (default: 640)")
     parser.add_argument("--axis", default="none", choices=["auto"] + list(AXIS_TRANSFORMS), help="網格座標軸轉換（預設不轉換）")
     parser.add_argument("--tex_dim", type=int, default=1024, help="貼圖大小（預設 1024）")
-    parser.add_argument("--target_depth", type=float, default=10.0, help="場景縮放後相機到網格的典型深度（預設 10）")
+    parser.add_argument("--target_depth", type=float, default=10.0, help="預處理內部計算時，把網格與相機一起等比例縮放，讓相機到網格的深度中位數等於此值，"
+                             "以便做遮擋 / 可見性的深度測試；這只影響內部計算與中間檔（_depth.npz、_pose.txt），"
+                             "不會改變最終輸出模型（model.obj）的尺寸與座標。"
+                             "單位是縮放後的場景單位（相當於原始程式碼假設的公尺），"
+                             "程式中寫死的深度門檻（0.02～0.2）就是以這個單位計算（預設 10）")
     parser.add_argument("--min_coverage", type=float, default=0.02, help="網格覆蓋率低於此值的 view 會被略過（預設 0.02）")
     parser.add_argument("--min_overlap", type=float, default=0.3, help="view 配對所需的最小重疊比例（預設 0.3）")
     parser.add_argument("--max_views", type=int, default=0, help="最多使用幾個 view，0 = 全部（測試用）")
