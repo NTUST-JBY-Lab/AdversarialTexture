@@ -31,6 +31,15 @@ def LoadSens(filename):
 	return colors, depths, cam2worlds, intrinsic
 
 def LoadOBJ(filename):
+	"""
+	:return V, F, VT, FT, VN, FN:
+		- V: vertices (N, 3)\n
+		- F: faces (M, 3)\n
+		- VT: vertex texture coordinates (N, 2)\n
+		- FT: face texture coordinates (M, 3) (list of vertex indices)\n
+		- VN: vertex normals (N, 3)\n
+		- FN: face normals (M, 3) (list of vertex indices)\n
+	"""
 	trimesh_obj = trimesh.load_mesh(filename, process=False)
 	uvs = getattr(trimesh_obj.visual, 'uv', None)
 

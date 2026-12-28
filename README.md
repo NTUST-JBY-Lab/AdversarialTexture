@@ -8,6 +8,8 @@ Adversarial Texture Optimization from RGB-D Scans (CVPR 2020).
 1. Preprocess the data & generate initial texture (see [src/preprocessing](src/preprocessing/README.md))
 2. Optimize the initial texure (run [src/textureoptim/optim.py](src/textureoptim/optim.py))
 
+## Original README
+
 ### Scanning Data Download
 Please refer to [**data**](https://github.com/hjwdzh/AdversarialTexture/raw/master/data/) directory for details.
 
