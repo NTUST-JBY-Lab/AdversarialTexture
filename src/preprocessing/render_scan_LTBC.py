@@ -12,7 +12,7 @@ Pipeline:
 4. Generate the initial texture map by blending all views' colors
 
 Output (one set per view, sizes and intrinsics may differ between views):
-    %05d_color.png / _mask.png / _depth.npz / _uv.npz / _pose.txt / _intrinsic.txt
+    %%05d_color.png / _mask.png / _depth.npz / _uv.npz / _pose.txt / _intrinsic.txt
     texture.png, pose_pair.pkl, views.txt (index -> image name), model.obj/.mtl (mesh with UV),
     preprocess_info.json (axis transform and scene scale)
 
@@ -256,7 +256,8 @@ def render_scan_LTBC(scene_folder: Path, model_file: Path, output_folder: Path, 
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser()
+    from rich_argparse import RichHelpFormatter
+    parser = argparse.ArgumentParser(formatter_class=RichHelpFormatter)
     parser.usage = __doc__
     parser.add_argument("scene_folder", type=Path)
     parser.add_argument("model_file", type=Path)
@@ -266,7 +267,8 @@ def main():
     parser.add_argument("--tex_dim", type=int, default=1024, help="貼圖大小（預設 1024）")
     parser.add_argument("--target_depth", type=float, default=10.0, help="預處理內部計算時，把網格與相機一起等比例縮放，讓相機到網格的深度中位數等於此值，"
                              "以便做遮擋 / 可見性的深度測試；這只影響內部計算與中間檔（_depth.npz、_pose.txt），"
-                             "不會改變最終輸出模型（model.obj）的尺寸與座標。"
+                             "不會改變最終輸出模型（model.obj）的尺寸與座標。\n"
+                             "[red]簡單來說[/]，這個值越小，深度容許誤差越大；這個值越大，深度容許誤差越小。\n"
                              "單位是縮放後的場景單位（相當於原始程式碼假設的公尺），"
                              "程式中寫死的深度門檻（0.02～0.2）就是以這個單位計算（預設 10）")
     parser.add_argument("--min_coverage", type=float, default=0.02, help="網格覆蓋率低於此值的 view 會被略過（預設 0.02）")
